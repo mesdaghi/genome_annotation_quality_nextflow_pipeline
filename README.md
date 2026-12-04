@@ -1,33 +1,70 @@
 # GAQA — Genome Annotation Quality Assessment
 
-**GAQA**  is a Nextflow pipeline for large-scale
-protein structure prediction, intrinsic disorder analysis, and genome
-annotation quality assessment using **Protenix**, **Metapredict**,
-**PSAURON**, and **InterProScan**.
+**GAQA** is a Nextflow pipeline for assessing the quality of genome
+annotations from their predicted proteomes. It profiles every protein
+in a proteome with four independent signals (structural confidence,
+intrinsic disorder, coding plausibility and functional domain
+coverage) and benchmarks each against high-quality reference
+proteomes, using **Protenix**, **Metapredict**, **PSAURON** and
+**InterProScan**.
+
+Protein structure prediction is one of these signals, not the end goal:
+GAQA uses it to judge whether a set of predicted proteins looks
+biologically coherent.
 
 The code lives in the `genome_annotation_quality_nextflow_pipeline`
 repository, and its container images are named `GAQA_*.sif`.
 
 ------------------------------------------------------------------------
 
+## Why GAQA
+
+BUSCO is the standard benchmark for genome annotation, testing whether
+conserved, single-copy orthologues expected in a lineage are present
+and complete. It does not, however, assess whether the predicted
+proteins as a whole are structurally plausible. GAQA adds that
+complementary view by profiling the whole proteome:
+
+- **Structural confidence (Protenix).** Across high-quality eukaryotic
+  reference proteomes, distributions of per-protein mean pLDDT are
+  broadly similar and peak at high confidence. Deviations from that
+  profile have been linked to annotation errors rather than to genome
+  assembly quality, so the shape of the distribution can flag a
+  poorly annotated proteome. In our tests, a poorly annotated
+  *Candida auris* isolate stood out clearly from a well-annotated one.
+- **Intrinsic disorder (Metapredict).** Some proteomes, such as those
+  of apicomplexan parasites, are rich in disordered regions and
+  naturally give lower structural confidence. Disorder profiles help
+  separate genuine biology from poor annotation.
+- **Coding plausibility (PSAURON).** A machine-learning score for
+  whether each sequence looks like a genuine protein-coding gene.
+- **Functional domain coverage (InterProScan).** The fraction of
+  proteins, and of each protein's length, covered by known domains.
+
+Each signal is plotted against reference organisms, and the headline
+numbers are written to a one-row summary per proteome, so proteomes can
+be compared directly.
+
+------------------------------------------------------------------------
+
 ## Overview
 
-This repository contains a **Nextflow DSL2 pipeline** for:
+This repository contains a **Nextflow DSL2 pipeline** that provides:
 
-- Large-scale protein structure prediction using Protenix
-- Intrinsic disorder prediction using Metapredict
-- Protein-coding sequence quality assessment using PSAURON
-- Functional domain annotation and coverage profiling using InterProScan
-- Automated chunking and HPC parallelisation
-- Model processing and metric extraction
-- Comparative plotting against reference proteome datasets
-- One-row summary TSV per run, aggregating the headline plot metrics
-  across all branches
-- Every analysis branch can be switched on or off independently
-  (see [Choosing which branches run](#choosing-which-branches-run))
+- Proteome-wide annotation quality assessment from four complementary
+  signals, each compared against reference proteome datasets:
+  - Structural confidence from large-scale structure prediction (Protenix)
+  - Intrinsic disorder prediction (Metapredict)
+  - Protein-coding plausibility scoring (PSAURON)
+  - Functional domain annotation and coverage profiling (InterProScan)
+- A PDF report and a one-row summary TSV per proteome, aggregating the
+  headline metrics across all branches
 - Several FASTA files in one run, with a PDF report per input and,
   optionally, a combined report that puts every input on the same plots
   (see [Running several FASTA files](#running-several-fasta-files))
+- Every analysis branch can be switched on or off independently
+  (see [Choosing which branches run](#choosing-which-branches-run))
+- Automated chunking and HPC parallelisation
 
 The pipeline is designed for HPC environments (SLURM supported)
 and supports GPU acceleration where appropriate.
