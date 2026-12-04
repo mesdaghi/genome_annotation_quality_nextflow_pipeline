@@ -14,7 +14,7 @@ include { PSAURON_RUN } from './modules/psauron_run.nf'
 include { PLOT_PSAURON } from './modules/plot_psauron.nf'
 include { GENERATE_REPORT } from './modules/generate_report.nf'
 include { CHUNK_IPR } from './modules/chunk_ipr.nf'
-include { INTERPROSCAN } from './modules/interproscan.nf'
+include { CHECK_IPR_DATA; INTERPROSCAN } from './modules/interproscan.nf'
 include { CONCAT_IPR } from './modules/concat_ipr.nf'
 include { PLOT_INTERPRO } from './modules/plot_interpro.nf'
 include { BUILD_SUMMARY_TSV } from './modules/build_summary_tsv.nf'
@@ -264,10 +264,15 @@ workflow {
                 }
         }
 
+        // Check once that the InterProScan data matches the container
+        // before splitting anything; chunking waits for this to pass.
+        ipr_data_ok_ch = CHECK_IPR_DATA()
+
         chunk_ipr_input_ch = fasta_ch
             .map { fasta_file, dataset_name -> tuple(dataset_name, fasta_file) }
             .join(ipr_chunk_count_ch, by: 0)
-            .map { dataset_name, fasta_file, n_chunks -> tuple(fasta_file, dataset_name, n_chunks) }
+            .combine(ipr_data_ok_ch)
+            .map { dataset_name, fasta_file, n_chunks, data_ok -> tuple(fasta_file, dataset_name, n_chunks) }
 
         ipr_chunks_ch = CHUNK_IPR(chunk_ipr_input_ch).transpose()
 

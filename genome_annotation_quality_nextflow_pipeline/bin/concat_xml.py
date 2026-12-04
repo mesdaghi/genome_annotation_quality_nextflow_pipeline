@@ -3,6 +3,11 @@
 Concatenates multiple InterProScan XML files (protein-matches format)
 into a single merged XML file.
 
+The files are streamed: each <protein> element is read, written to the
+output and then freed, so memory use stays small however large the
+inputs are. (The previous version built the whole merged document in
+memory, which ran out of memory on large proteomes.)
+
 Usage:
     python concat_xml.py                          # merges all *.xml in cwd -> merged_output.xml
     python concat_xml.py -o my_output.xml         # custom output filename
@@ -14,9 +19,6 @@ import glob
 import sys
 import argparse
 from lxml import etree
-
-NAMESPACE = "https://ftp.ebi.ac.uk/pub/software/unix/iprscan/5/schemas"
-NS = {"ipr": NAMESPACE}
 
 
 def parse_args():
@@ -38,6 +40,29 @@ def parse_args():
     return parser.parse_args()
 
 
+def read_root(path):
+    """Tag, attributes and namespace map of a file's root element, read
+    without loading the rest of the file."""
+    for _, elem in etree.iterparse(path, events=("start",)):
+        return elem.tag, dict(elem.attrib), dict(elem.nsmap)
+    sys.exit(f"ERROR: {path} has no root element")
+
+
+def stream_proteins(path):
+    """Yield each <protein> element that sits directly under the root,
+    freeing it (and everything before it) once the caller is done."""
+    for event, elem in etree.iterparse(path, events=("end",)):
+        parent = elem.getparent()
+        if parent is None or parent.getparent() is not None:
+            continue  # the root itself, or something nested deeper
+        if etree.QName(elem).localname == "protein":
+            yield elem
+        # Free this element and any earlier siblings still attached to the root
+        elem.clear()
+        while elem.getprevious() is not None:
+            del parent[0]
+
+
 def main():
     args = parse_args()
 
@@ -54,31 +79,24 @@ def main():
     for f in input_files:
         print(f"  {f}")
 
-    first_tree = etree.parse(input_files[0])
-    first_root = first_tree.getroot()
-
-    merged_root = etree.Element(first_root.tag, attrib=first_root.attrib, nsmap=first_root.nsmap)
+    root_tag, root_attrib, root_nsmap = read_root(input_files[0])
 
     total_proteins = 0
 
-    for filepath in input_files:
-        tree = etree.parse(filepath)
-        root = tree.getroot()
-
-        proteins = root.findall("ipr:protein", NS)
-        print(f"  {filepath}: {len(proteins)} protein(s)")
-        total_proteins += len(proteins)
-
-        for protein in proteins:
-            merged_root.append(protein)
-
-    out_tree = etree.ElementTree(merged_root)
-    out_tree.write(
-        args.output,
-        xml_declaration=True,
-        encoding="UTF-8",
-        pretty_print=True
-    )
+    with etree.xmlfile(args.output, encoding="UTF-8") as xf:
+        xf.write_declaration()
+        with xf.element(root_tag, attrib=root_attrib, nsmap=root_nsmap):
+            xf.write("\n")
+            for filepath in input_files:
+                file_tag, _, _ = read_root(filepath)
+                if file_tag != root_tag:
+                    print(f"  WARNING: {filepath} root is {file_tag}, expected {root_tag}")
+                n = 0
+                for protein in stream_proteins(filepath):
+                    xf.write(protein, pretty_print=True)
+                    n += 1
+                print(f"  {filepath}: {n} protein(s)")
+                total_proteins += n
 
     print(f"\nDone. Merged {total_proteins} protein(s) from {len(input_files)} file(s).")
     print(f"Output written to: {args.output}")
@@ -86,4 +104,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

@@ -2,6 +2,25 @@
 
 nextflow.enable.dsl=2
 
+/*
+ * CHECK_IPR_DATA runs once, before any chunking, and stops the run with a
+ * clear message if the data bound with --interpro_data was released for a
+ * different InterProScan version than the one in the container. Without
+ * it, the mismatch only surfaces inside InterProScan, part-way through.
+ */
+process CHECK_IPR_DATA {
+    label 'cpu'
+
+    output:
+    val true
+
+    script:
+    """
+    bash ${projectDir}/bin/check_interpro_data.sh
+    """
+}
+
+
 process INTERPROSCAN {
     tag { "${dataset_name}_${chunk_file.simpleName}" }
 

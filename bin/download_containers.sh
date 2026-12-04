@@ -15,7 +15,9 @@ fi
 
 SIF_DIR="$1"
 REGISTRY="ghcr.io/mesdaghi/genome_annotation_quality_nextflow_pipeline"
-TAG="sha-8bcab79"
+# Image tag to download. Override with GAQA_CONTAINER_TAG, e.g.
+#   GAQA_CONTAINER_TAG=latest bin/download_containers.sh /path/to/sif_dir
+TAG="${GAQA_CONTAINER_TAG:-sha-8bcab79}"
 
 mkdir -p "$SIF_DIR" || { echo "Error: Failed to create directory $SIF_DIR" >&2; exit 1; }
 
