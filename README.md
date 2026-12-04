@@ -258,16 +258,22 @@ First, make the script executable:
 chmod +x bin/download_containers.sh
 ```
 
-Make sure APPTAINER_TMP is set to a directory with sufficient space for the images, then run the script to download the images:
+Make sure `APPTAINER_TMPDIR` is set to a directory with enough space to build the images (the script stops if it isn't set):
 ```bash
-export APPTAINER_TMP=/path/to/temp_directory
-mkdir -p APPTAINER_TMP
+export APPTAINER_TMPDIR=/path/to/temp_directory
+mkdir -p "$APPTAINER_TMPDIR"
 ```
 
 Then run the script to download the images:
 ```bash
 bin/download_containers.sh /path/to/singularity_image_directory
 ```
+
+The script downloads a fixed, tested set of images. To download a
+different build, set `GAQA_CONTAINER_TAG`, for example
+`GAQA_CONTAINER_TAG=latest` for the most recent build of `main`. Images
+that already exist in the folder are skipped, so delete an old `.sif`
+first to replace it.
 
 #### 4.2 Build Images Locally
 
@@ -292,14 +298,35 @@ nox -s build_apptainer -- --output /path/to/singularity_images
 ```
 ### 5. Download InterProScan Data
 
-The exact steps for downloading InterProScan data can be found here [InterProScan Data Download](https://interproscan-docs.readthedocs.io/en/v5/HowToUseViaContainer.html). But, in short, you can download the data using the following commands
+Only needed for the InterProScan branch (`--run_interpro true`).
 
+The InterProScan data **must be for the same InterProScan version as the
+container**. InterProScan's settings name an exact version folder for
+each member database (for example `data/ncbifam/18.0`), so data from a
+different release won't be found. The GAQA InterProScan container is
+built with **InterProScan 5.77-108.0** (set by `INTERPRO_VERSION` in
+`.github/workflows/build-containers.yml` and `noxfile.py`), so download
+the matching data:
 
 ```bash
-curl -O http://ftp.ebi.ac.uk/pub/software/unix/iprscan/5/5.78-109.0/alt/interproscan-data-5.78-109.0.tar.gz
-
-tar -pxzf interproscan-data-5.78-109.0.tar.gz
+curl -O https://ftp.ebi.ac.uk/pub/software/unix/iprscan/5/5.77-108.0/alt/interproscan-data-5.77-108.0.tar.gz
+tar -pxzf interproscan-data-5.77-108.0.tar.gz
 ```
+
+Then pass the `data` folder inside it to the pipeline:
+
+```bash
+--interpro_data /path/to/interproscan-5.77-108.0/data
+```
+
+Before any InterProScan jobs start, the pipeline checks that this folder
+matches the container (the `CHECK_IPR_DATA` step). If it doesn't, the run
+stops straight away and lists the database folders that are missing.
+
+To use a different InterProScan version, change `INTERPRO_VERSION` in
+both places above, rebuild the InterProScan container, and download the
+data for that version. More detail on the data download is in the
+[InterProScan documentation](https://interproscan-docs.readthedocs.io/en/v5/HowToUseViaContainer.html).
 
 ### 6. Run a Test Pipeline
 

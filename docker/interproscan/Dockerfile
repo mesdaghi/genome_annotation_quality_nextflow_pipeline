@@ -3,7 +3,8 @@ FROM ubuntu:20.04
 LABEL authors="Laise Florentino (lcf@ebi.ac.uk), Matthias Blum (mblum@ebi.ac.uk)"
 
 ARG VERSION
-ENV TZ=Europe/London
+ENV TZ=Europe/London \
+    INTERPROSCAN_VERSION=${VERSION}
 
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
  && echo $TZ > /etc/timezone \

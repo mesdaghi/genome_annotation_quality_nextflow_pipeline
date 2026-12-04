@@ -38,7 +38,11 @@ process PROTENIX_PREDICT {
     
     echo \$PROTENIX_ROOT_DIR
    
-    python /app/runner/batch_inference.py \
+    # Use "python" where the image has it (older images), else "python3"
+    PY=python
+    command -v python >/dev/null 2>&1 || PY=python3
+
+    \$PY /app/runner/batch_inference.py \
         --input ${chunk_file} \
         --out_dir protenix_out/${dataset_name} \
         --seeds 101 \
