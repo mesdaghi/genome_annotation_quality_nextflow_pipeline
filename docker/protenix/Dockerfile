@@ -46,11 +46,25 @@ RUN if ! command -v python >/dev/null 2>&1; then \
         ln -s "$(command -v python3)" /usr/local/bin/python; \
     fi
 
-# Fail the build, rather than a pipeline run, if the Python set-up is wrong
-RUN python --version \
-    && python -c "import sys; assert sys.executable and sys.version_info >= (3, 11), sys.version" \
-    && python -c "import click, ml_collections, Bio, protenix; print('protenix', protenix.__version__)" \
-    && [ "$(python -c 'import sys; print(sys.prefix)')" = "$(python3 -c 'import sys; print(sys.prefix)')" ]
+# The base image installs its Python (miniconda, with PyTorch and
+# everything pip adds above) under /root/miniconda3, and /root is readable
+# only by root. Docker builds run as root, so everything works there, but
+# Apptainer runs the image as the calling user, who can't enter /root:
+# python3 then falls back to the system Python, without click or Protenix,
+# and "python" (which points into /root) seems not to exist (#14).
+# Let every user read and run that Python.
+RUN chmod a+rx /root \
+    && chmod -R a+rX /root/miniconda3 /app
+
+# Fail the build, rather than a pipeline run, if Protenix can't be imported
+# the way Apptainer runs the image: as an unprivileged user with a
+# different home folder and no personal package folder (python -s).
+RUN for py in python python3; do \
+        runuser -u nobody -- env HOME=/tmp PATH="$PATH" "$py" -s -c \
+            "import sys, click, ml_collections, Bio, protenix; print(sys.executable, 'protenix', protenix.__version__, 'click', click.__file__)" \
+        || exit 1; \
+    done \
+    && [ "$(runuser -u nobody -- env PATH="$PATH" sh -c 'command -v python3')" = "$(command -v python3)" ]
 
 # Set default entrypoint
 ENTRYPOINT ["python", "/app/runner/inference.py"]
